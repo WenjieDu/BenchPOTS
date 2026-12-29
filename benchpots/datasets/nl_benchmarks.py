@@ -124,8 +124,8 @@ def preprocess_nl_benchmarks(
     validation_size = 0.2
     train_val_all = [np.c_[x.u, x.y] for x in train_val]
     test_all = [np.c_[x.u, x.y] for x in test]
-    train_all = [x[: round(len(x) * validation_size)] for x in train_val_all]
-    val_all = [x[round(len(x) * validation_size) :] for x in train_val_all]
+    train_all = [x[: round(len(x) * (1 - validation_size))] for x in train_val_all]
+    val_all = [x[round(len(x) * (1 - validation_size)) :] for x in train_val_all]
 
     scaler = StandardScaler()
     scaler.fit(np.vstack(train_all))
