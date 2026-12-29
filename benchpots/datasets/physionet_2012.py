@@ -50,8 +50,8 @@ def preprocess_physionet2012(
         If None, all features except the static features will be used.
 
     random_state:
-        Controls the randomness of the train/validation/test split.
-        Pass an int for reproducible splits across runs.
+        Controls the randomness of the train/validation/test split and of the missingness generation.
+        Pass an int for reproducible splits and missingness masks across runs.
 
     task_type:
         Task type for postprocessing. Supported values are
@@ -236,9 +236,9 @@ def preprocess_physionet2012(
         test_X_ori = processed_dataset["test_X"]
 
         # mask values in the validation set as ground truth
-        val_X = create_missingness(processed_dataset["val_X"], rate, pattern, **kwargs)
+        val_X = create_missingness(processed_dataset["val_X"], rate, pattern, random_state=random_state, **kwargs)
         # mask values in the test set as ground truth
-        test_X = create_missingness(processed_dataset["test_X"], rate, pattern, **kwargs)
+        test_X = create_missingness(processed_dataset["test_X"], rate, pattern, random_state=random_state, **kwargs)
 
         processed_dataset["val_X"] = val_X
         processed_dataset["val_X_ori"] = val_X_ori

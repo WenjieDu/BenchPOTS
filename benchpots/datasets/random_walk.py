@@ -10,7 +10,6 @@ import math
 from typing import Any, Optional, Sequence, Tuple, Union
 
 import numpy as np
-from pygrinder import mcar
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from sklearn.utils import check_random_state
@@ -294,7 +293,7 @@ def preprocess_random_walk(
         Must be one of ['point', 'subseq', 'block'].
 
     random_state:
-        Controls the randomness for generated samples and train/validation/test splits.
+        Controls the randomness for generated samples, train/validation/test splits, and missingness generation.
         Pass an int for reproducible outputs across runs.
 
     task_type:
@@ -342,7 +341,9 @@ def preprocess_random_walk(
     if missing_rate > 0:
         # create random missing values
         train_X_ori = train_X
-        train_X = mcar(train_X, missing_rate)
+        # another seed than below, so that the train set isn't masked twice at the same places
+        mask_seed = None if random_state is None else random_state + 1
+        train_X = create_missingness(train_X, missing_rate, "point", random_state=mask_seed)
         # test set is left to mask after normalization
 
     train_X = train_X.reshape(-1, n_features)
@@ -398,11 +399,17 @@ def preprocess_random_walk(
 
     if missing_rate > 0:
         # mask values in the train set to keep the same with below validation and test sets
-        train_X = create_missingness(processed_dataset["train_X"], missing_rate, pattern, **kwargs)
+        train_X = create_missingness(
+            processed_dataset["train_X"], missing_rate, pattern, random_state=random_state, **kwargs
+        )
         # mask values in the validation set as ground truth
-        val_X = create_missingness(processed_dataset["val_X"], missing_rate, pattern, **kwargs)
+        val_X = create_missingness(
+            processed_dataset["val_X"], missing_rate, pattern, random_state=random_state, **kwargs
+        )
         # mask values in the test set as ground truth
-        test_X = create_missingness(processed_dataset["test_X"], missing_rate, pattern, **kwargs)
+        test_X = create_missingness(
+            processed_dataset["test_X"], missing_rate, pattern, random_state=random_state, **kwargs
+        )
 
         processed_dataset["train_X"] = train_X
 
