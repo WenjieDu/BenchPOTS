@@ -26,6 +26,7 @@ from benchpots.datasets import (
     preprocess_ucr_uea_datasets,
 )
 from benchpots.utils import convert_processed_dataset_by_task_type, inverse_sliding_window, sliding_window
+from benchpots.utils.missingness import create_missingness
 
 
 class TestBenchPOTS(unittest.TestCase):
@@ -338,6 +339,83 @@ class TestBenchPOTS(unittest.TestCase):
         np.testing.assert_array_equal(ds_a["train_y"], ds_b["train_y"])
         split_changed = not np.allclose(ds_a["train_X"], ds_c["train_X"])
         assert split_changed, "Different random_state values should produce different splits."
+
+    def test_missingness_is_reproducible(self):
+        X = np.random.randn(20, 24, 5)
+        patterns = {"point": {}, "subseq": {"seq_len": 4}, "block": {"block_len": 4, "block_width": 2}}
+        for data in (X, torch.from_numpy(X)):
+            for pattern, kwargs in patterns.items():
+                with self.subTest(pattern=pattern, type=type(data).__name__):
+                    np.random.seed(0)
+                    torch.manual_seed(0)
+                    expected_next = np.random.rand(), torch.rand(1).item()
+                    np.random.seed(0)
+                    torch.manual_seed(0)
+
+                    first = np.asarray(create_missingness(data, 0.05, pattern, random_state=42, **kwargs))
+                    actual_next = np.random.rand(), torch.rand(1).item()
+                    second = np.asarray(create_missingness(data, 0.05, pattern, random_state=42, **kwargs))
+                    other = np.asarray(create_missingness(data, 0.05, pattern, random_state=7, **kwargs))
+
+                    assert np.isnan(first).any()
+                    np.testing.assert_array_equal(first, second)
+                    assert not np.array_equal(np.isnan(first), np.isnan(other))
+                    assert actual_next == expected_next, "The random state of the caller must not change."
+
+    def test_missingness_does_not_depend_on_data_with_the_same_seed(self):
+        X = np.random.RandomState(42).rand(100, 24, 5)
+        missing = np.isnan(create_missingness(X, 0.5, "point", random_state=42))
+        # the value of a missing entry says nothing about why it is missing
+        np.testing.assert_allclose(X[missing].mean(), X[~missing].mean(), atol=0.03)
+
+    def test_preprocessors_reproduce_missingness(self):
+        def load_physionet2012(**kwargs):
+            with patch(
+                "benchpots.datasets.physionet_2012.tsdb.load",
+                side_effect=lambda _: self._build_mock_physionet2012_data(),
+            ):
+                return preprocess_physionet2012(subset="set-a", rate=0.1, **kwargs)
+
+        def load_physionet2019(**kwargs):
+            with patch(
+                "benchpots.datasets.physionet_2019.tsdb.load",
+                side_effect=lambda _: self._build_mock_physionet2019_data(),
+            ):
+                return preprocess_physionet2019(subset="training_setA", rate=0.1, **kwargs)
+
+        def load_ucr_uea(**kwargs):
+            with (
+                patch("benchpots.datasets.ucr_uea_datasets.tsdb.list", return_value=["ucr_uea_mock"]),
+                patch(
+                    "benchpots.datasets.ucr_uea_datasets.tsdb.load",
+                    side_effect=lambda _: self._build_mock_ucr_uea_data(n_train=100, n_steps=24),
+                ),
+            ):
+                return preprocess_ucr_uea_datasets(dataset_name="ucr_uea_mock", rate=0.1, **kwargs)
+
+        def load_ett(**kwargs):
+            with patch(
+                "benchpots.datasets.electricity_transformer_temperature.tsdb.load",
+                side_effect=lambda _: {"ETTh1": self._build_mock_monthly_df_with_index()},
+            ):
+                return preprocess_ett(subset="ETTh1", rate=0.5, n_steps=2, **kwargs)
+
+        def load_random_walk(**kwargs):
+            return preprocess_random_walk(n_steps=24, n_features=3, n_samples_each_class=50, **kwargs)
+
+        loaders = [load_physionet2012, load_physionet2019, load_ucr_uea, load_ett, load_random_walk]
+        for load in loaders:
+            for pattern, kwargs in {"point": {}, "subseq": {"seq_len": 2}}.items():
+                with self.subTest(loader=load.__name__, pattern=pattern):
+                    first = load(random_state=42, pattern=pattern, **kwargs)
+                    second = load(random_state=42, pattern=pattern, **kwargs)
+                    for key in ("train_X", "val_X", "test_X"):
+                        np.testing.assert_array_equal(first[key], second[key])
+                    assert np.isnan(first["test_X"]).any()
+
+        # the two masks of the random-walk train set differ, also with a seed
+        train_X = preprocess_random_walk(missing_rate=0.1, random_state=42)["train_X"]
+        np.testing.assert_allclose(calc_missing_rate(train_X), 0.19, atol=0.01)
 
     def test_random_walk_forecasting_shapes(self):
         n_steps = 12

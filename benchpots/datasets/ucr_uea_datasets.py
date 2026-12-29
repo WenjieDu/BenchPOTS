@@ -44,8 +44,8 @@ def preprocess_ucr_uea_datasets(
         Must be one of ['point', 'subseq', 'block'].
 
     random_state:
-        Controls the randomness of the train/validation split.
-        Pass an int for reproducible splits across runs.
+        Controls the randomness of the train/validation split and of the missingness generation.
+        Pass an int for reproducible splits and missingness masks across runs.
 
     task_type:
         Task type for postprocessing. Supported values are
@@ -136,11 +136,11 @@ def preprocess_ucr_uea_datasets(
         test_X_ori = processed_dataset["test_X"]
 
         # mask values in the train set to keep the same with below validation and test sets
-        train_X = create_missingness(processed_dataset["train_X"], rate, pattern, **kwargs)
+        train_X = create_missingness(processed_dataset["train_X"], rate, pattern, random_state=random_state, **kwargs)
         # mask values in the validation set as ground truth
-        val_X = create_missingness(processed_dataset["val_X"], rate, pattern, **kwargs)
+        val_X = create_missingness(processed_dataset["val_X"], rate, pattern, random_state=random_state, **kwargs)
         # mask values in the test set as ground truth
-        test_X = create_missingness(processed_dataset["test_X"], rate, pattern, **kwargs)
+        test_X = create_missingness(processed_dataset["test_X"], rate, pattern, random_state=random_state, **kwargs)
 
         processed_dataset["train_X"] = train_X
         processed_dataset["train_X_ori"] = train_X_ori
