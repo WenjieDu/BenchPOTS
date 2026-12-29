@@ -308,6 +308,22 @@ class TestBenchPOTS(unittest.TestCase):
             assert len(mock_missing.call_args_list) == 3
             assert all(call.kwargs.get("random_state") == random_state for call in mock_missing.call_args_list)
 
+    def test_nl_benchmarks_train_split_is_larger_than_validation(self):
+        sequences = [self._build_mock_nl_sequence(n_rows=100), self._build_mock_nl_sequence(n_rows=50)]
+        with patch(
+            "benchpots.datasets.nl_benchmarks.nonlinear_benchmarks.EMPS",
+            return_value=(sequences, self._build_mock_nl_sequence()),
+        ):
+            dataset = preprocess_nl_benchmarks(dataset_name="EMPS", rate=0, n_steps=5)
+
+        assert len(dataset["train_X"]) == (80 + 40) / 5
+        assert len(dataset["val_X"]) == (20 + 10) / 5
+        # the first 80% of each sequence is for training, and the rest of it for validation
+        train_X = dataset["scaler"].inverse_transform(dataset["train_X"].reshape(-1, 2))
+        val_X = dataset["scaler"].inverse_transform(dataset["val_X"].reshape(-1, 2))
+        np.testing.assert_allclose(train_X[:80, 0], np.linspace(0.0, 1.0, 100)[:80], atol=1e-5)
+        np.testing.assert_allclose(val_X[:20, 0], np.linspace(0.0, 1.0, 100)[80:], atol=1e-5)
+
     def test_random_walk_split_random_state(self):
         ds_a = preprocess_random_walk(
             n_steps=8,
