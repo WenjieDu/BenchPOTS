@@ -8,6 +8,7 @@ Preprocessing func for the dataset Italy Air Quality.
 
 from typing import Any, Optional, Sequence, Union
 
+import numpy as np
 import tsdb
 from sklearn.preprocessing import StandardScaler
 
@@ -68,6 +69,8 @@ def preprocess_italy_air_quality(
     data = tsdb.load("italy_air_quality")
     df = data["X"]
     df = df.drop(columns=["Date", "Time"])
+    # the dataset tags missing values with -200, and TSDB keeps the raw values
+    df = df.replace(-200, np.nan)
     features = df.columns
     df = df.to_numpy()
 
