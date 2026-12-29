@@ -437,6 +437,23 @@ class TestBenchPOTS(unittest.TestCase):
     def test_physionet2019(self):
         preprocess_physionet2019(subset="training_setA", rate=0.1)
 
+    def test_italy_air_quality_missing_code_becomes_nan(self):
+        data = self._build_mock_italy_data(n_rows=100)
+        complete = data["X"].copy()
+        data["X"].loc[::5, "CO(GT)"] = -200
+        with patch("benchpots.datasets.italy_air_quality.tsdb.load", return_value=data):
+            dataset = preprocess_italy_air_quality(rate=0, n_steps=5)
+
+        for split, rows in {"train": slice(0, 60), "val": slice(60, 80), "test": slice(80, 100)}.items():
+            X = dataset[f"{split}_X"]
+            # every fifth hour is missing, i.e. the first step of each sample
+            assert np.isnan(X[:, 0, 0]).all() and not np.isnan(X[:, 1:]).any() and not np.isnan(X[..., 1]).any()
+            restored = dataset["scaler"].inverse_transform(X.reshape(-1, 2))
+            observed = ~np.isnan(restored)
+            np.testing.assert_allclose(
+                restored[observed], complete[["CO(GT)", "NOx(GT)"]].to_numpy()[rows][observed], atol=1e-6
+            )
+
     def test_ett(self):
         preprocess_ett(subset="ETTh1", rate=0.1, n_steps=24, pattern="point")
 
