@@ -482,3 +482,24 @@ class TestBenchPOTS(unittest.TestCase):
         assert len(samples.shape) == 3
         inverse_result = inverse_sliding_window(samples, 8)
         assert len(inverse_result.shape) == 2 and inverse_result.shape[0] == 1024
+
+    def test_sliding_with_overlapping_windows(self):
+        for total_len, window_size, stride in [(10, 4, 1), (11, 5, 2), (13, 5, 3), (16, 5, 4), (8, 8, 8), (8, 8, 3)]:
+            series = np.arange(total_len * 2, dtype="float32").reshape(total_len, 2)
+            starts = [i for i in range(0, total_len, stride) if i + window_size <= total_len]
+            expected = np.stack([series[i : i + window_size] for i in starts])
+            covered = series[: starts[-1] + window_size]
+            for time_series in (series, torch.from_numpy(series)):
+                with self.subTest(total_len=total_len, window_size=window_size, stride=stride, type=type(time_series)):
+                    samples = sliding_window(time_series, window_size, stride)
+                    np.testing.assert_array_equal(np.asarray(samples), expected)
+                    np.testing.assert_allclose(np.asarray(inverse_sliding_window(samples, stride)), covered)
+
+    def test_inverse_sliding_averages_all_windows_equally(self):
+        # step 2 is in all three windows, with the values 0, 3, and 9
+        samples = np.zeros((3, 3, 1), dtype="float32")
+        samples[1, 1] = 3
+        samples[2, 0] = 9
+        for X in (samples, torch.from_numpy(samples)):
+            restored = np.asarray(inverse_sliding_window(X, 1)).ravel()
+            np.testing.assert_allclose(restored, [0, 0, 4, 0, 0])
