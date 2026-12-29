@@ -5,7 +5,6 @@ Utils about sliding window method for time series data.
 # Created by Wenjie Du <wenjay.du@gmail.com>
 # License: BSD-3-Clause
 
-import math
 from typing import Union
 
 import numpy as np
@@ -51,7 +50,7 @@ def sliding_window(
     stride = window_size if stride is None else stride
 
     # check input
-    assert len(time_series) > window_size, (
+    assert len(time_series) >= window_size, (
         f"time_series length {len(time_series)} is less than window_size {window_size}. There is no space for sliding."
     )
     assert stride > 0 and window_size > 0, f"stride {stride} and window_size {window_size} must be positive"
@@ -61,17 +60,11 @@ def sliding_window(
     )
 
     total_len = time_series.shape[0]
-    start_indices = np.asarray(range(total_len // stride)) * stride
-
-    # remove the last samples if left length is not enough
-    if total_len - start_indices[-1] < window_size:
-        left_len = total_len - start_indices[-1]
-        to_drop = math.floor(window_size / stride)
-        logger.warning(
-            f"{total_len}-{start_indices[-1]}={left_len} < {window_size}. "
-            f"{to_drop} incomplete samples are dropped due to the left length {left_len} is not enough."
-        )
-        start_indices = start_indices[:-to_drop]
+    # keep every window that fits into the time series completely
+    start_indices = np.arange(0, total_len - window_size + 1, stride)
+    left_len = total_len - (start_indices[-1] + window_size)
+    if left_len > 0:
+        logger.warning(f"The last {left_len} steps are dropped because they don't fill another complete window.")
 
     sample_collector = []
     for idx in start_indices:
@@ -126,12 +119,17 @@ def inverse_sliding_window(X: Union[np.ndarray, torch.Tensor], stride: int) -> U
             )
         restored_data = X.reshape(n_samples * window_size, n_features)
     else:
-        collector = [X[0][:stride]]
-        overlap = X[0][stride:]
-        for x in X[1:]:
-            overlap_avg = (overlap + x[:-stride]) / 2
-            collector.append(overlap_avg[:stride])
-            overlap = np.concatenate([overlap_avg[stride:], x[-stride:]], axis=0)
-        collector.append(overlap)
-        restored_data = np.concatenate(collector, axis=0)
+        total_len = (n_samples - 1) * stride + window_size
+        if isinstance(X, torch.Tensor):
+            summed = torch.zeros((total_len, n_features), dtype=X.dtype, device=X.device)
+            counts = torch.zeros((total_len, 1), dtype=X.dtype, device=X.device)
+        else:
+            summed = np.zeros((total_len, n_features), dtype=X.dtype)
+            counts = np.zeros((total_len, 1), dtype=X.dtype)
+        for idx, x in enumerate(X):
+            start = idx * stride
+            summed[start : start + window_size] += x
+            counts[start : start + window_size] += 1
+        # each step is the plain average over all windows that contain it
+        restored_data = summed / counts
     return restored_data
