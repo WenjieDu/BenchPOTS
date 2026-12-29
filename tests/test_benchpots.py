@@ -25,6 +25,7 @@ from benchpots.datasets import (
     preprocess_solar_alabama,
     preprocess_ucr_uea_datasets,
 )
+from benchpots.datasets.random_walk import gene_complete_random_walk_for_classification
 from benchpots.utils import convert_processed_dataset_by_task_type, inverse_sliding_window, sliding_window
 
 
@@ -408,6 +409,29 @@ class TestBenchPOTS(unittest.TestCase):
         assert not np.isnan(dataset["train_X_pred"]).any()
         assert not np.isnan(dataset["val_X_pred"]).any()
         assert not np.isnan(dataset["test_X_pred"]).any()
+
+    def test_random_walk_classes_are_independent_with_a_seed(self):
+        n_samples = 200
+        for anomaly_rate in (0, 0.1):
+            with self.subTest(anomaly_rate=anomaly_rate):
+                kwargs = {
+                    "n_classes": 3,
+                    "n_samples_each_class": n_samples,
+                    "anomaly_rate": anomaly_rate,
+                    "shuffle": False,
+                    "random_state": 42,
+                }
+                X, y, anomaly_y = gene_complete_random_walk_for_classification(**kwargs)
+                X_again, y_again, anomaly_y_again = gene_complete_random_walk_for_classification(**kwargs)
+                np.testing.assert_array_equal(X, X_again)
+                np.testing.assert_array_equal(y, y_again)
+                np.testing.assert_array_equal(anomaly_y, anomaly_y_again)
+
+                steps = np.diff(X, axis=1).reshape(3, -1)
+                correlations = np.corrcoef(steps)[np.triu_indices(3, k=1)]
+                assert np.abs(correlations).max() < 0.05
+                if anomaly_rate > 0:
+                    assert not np.array_equal(anomaly_y[:n_samples], anomaly_y[n_samples : 2 * n_samples])
 
     def test_task_type_conversion_validation(self):
         fake_dataset = {
