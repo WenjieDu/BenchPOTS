@@ -99,6 +99,8 @@ def gene_complete_random_walk_with_anomalies(
 
     anomaly_scale_factor : float, default=2.0
         Scale factor for value scaling to create anomaly points in time series samples.
+        Anomaly points are sampled from the range of the normal values,
+        extended by `anomaly_scale_factor` times its width to both sides.
 
     random_state : int, default=None
         Random seed for data generation.
@@ -122,7 +124,7 @@ def gene_complete_random_walk_with_anomalies(
     flatten_X = X.flatten()
     min_val = flatten_X.min()
     max_val = flatten_X.max()
-    max_difference = min_val - max_val
+    max_difference = max_val - min_val
     for a_i in anomaly_indices:
         anomaly_sample = X[a_i]
 
