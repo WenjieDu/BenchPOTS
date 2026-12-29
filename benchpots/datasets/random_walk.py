@@ -208,6 +208,8 @@ def gene_complete_random_walk_for_classification(
 
     mu = 0
     std = 1
+    # share one generator, because the same seed for each class would give every class the same random values
+    rng = check_random_state(random_state)
 
     for c_ in range(n_classes):
         if anomaly_rate > 0:
@@ -218,7 +220,7 @@ def gene_complete_random_walk_for_classification(
                 mu=mu,
                 std=std,
                 anomaly_rate=anomaly_rate,
-                random_state=random_state,
+                random_state=rng,
             )
             anomaly_label_collector.extend(anomaly_labels)
         else:
@@ -228,7 +230,7 @@ def gene_complete_random_walk_for_classification(
                 n_features=n_features,
                 mu=mu,
                 std=std,
-                random_state=random_state,
+                random_state=rng,
             )
 
         label_samples = np.asarray([1 for _ in range(n_samples_each_class)]) * c_
@@ -242,7 +244,6 @@ def gene_complete_random_walk_for_classification(
 
     # if shuffling, then shuffle the order of samples
     if shuffle:
-        rng = check_random_state(random_state)
         indices = np.arange(len(X))
         rng.shuffle(indices)
         X = X[indices]
