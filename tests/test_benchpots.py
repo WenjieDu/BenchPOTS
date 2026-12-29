@@ -434,6 +434,32 @@ class TestBenchPOTS(unittest.TestCase):
                 forecast_feature_indices=[10],
             )
 
+    def test_ucr_uea_axes(self):
+        n_train, n_test, n_steps, n_features = 20, 8, 12, 3
+        series = np.random.randn(n_train + n_test, n_steps, n_features)
+        labels = np.array(["a", "b"] * ((n_train + n_test) // 2))
+        # TSDB keeps the features of ARFF files on the second axis, and those of TXT files on the last one
+        layouts = {
+            "multivariate ARFF": (series, series.transpose(0, 2, 1)),
+            "univariate ARFF": (series[..., :1], series[..., :1].transpose(0, 2, 1)),
+            "univariate TXT": (series[..., :1], series[..., :1]),
+        }
+        for name, (expected, X) in layouts.items():
+            with self.subTest(name):
+                data = {"X_train": X[:n_train], "y_train": labels[:n_train]}
+                data.update({"X_test": X[n_train:], "y_test": labels[n_train:]})
+                with (
+                    patch("benchpots.datasets.ucr_uea_datasets.tsdb.list", return_value=["ucr_uea_mock"]),
+                    patch("benchpots.datasets.ucr_uea_datasets.tsdb.load", return_value=data),
+                ):
+                    dataset = preprocess_ucr_uea_datasets(dataset_name="ucr_uea_mock", rate=0)
+
+                assert dataset["n_steps"] == n_steps
+                assert dataset["n_features"] == expected.shape[-1]
+                assert dataset["train_X"].shape[1:] == dataset["val_X"].shape[1:] == expected.shape[1:]
+                test_X = dataset["scaler"].inverse_transform(dataset["test_X"].reshape(n_test, -1))
+                np.testing.assert_allclose(test_X.reshape(expected[n_train:].shape), expected[n_train:])
+
     def test_physionet2019(self):
         preprocess_physionet2019(subset="training_setA", rate=0.1)
 
