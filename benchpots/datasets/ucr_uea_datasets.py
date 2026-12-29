@@ -74,6 +74,10 @@ def preprocess_ucr_uea_datasets(
     X_test = data["X_test"]
     y_test = data["y_test"]
 
+    # TSDB returns TXT data as [n_samples, n_steps, 1], but ARFF data as [n_samples, n_features, n_steps]
+    if X_train.shape[-1] != 1:
+        X_train, X_test = X_train.transpose(0, 2, 1), X_test.transpose(0, 2, 1)
+
     le = None
     if is_string_dtype(y_train):
         le = LabelEncoder()
