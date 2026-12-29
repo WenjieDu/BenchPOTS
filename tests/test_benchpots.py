@@ -183,6 +183,18 @@ class TestBenchPOTS(unittest.TestCase):
         assert round(calc_missing_rate(val_X), 1) == missing_rate
         assert round(calc_missing_rate(test_X), 1) == missing_rate
 
+    def test_anomaly_scale_factor_extends_the_value_range(self):
+        from benchpots.datasets.random_walk import gene_complete_random_walk_with_anomalies
+
+        kwargs = {"n_samples": 500, "n_steps": 24, "n_features": 1, "anomaly_rate": 0.1, "random_state": 42}
+        for scale_factor in (0.5, 1, 2, 4):
+            with self.subTest(scale_factor=scale_factor):
+                X, y = gene_complete_random_walk_with_anomalies(anomaly_scale_factor=scale_factor, **kwargs)
+                normal, anomalies = X[y == 0], X[y == 1]
+                width = normal.max() - normal.min()
+                np.testing.assert_allclose(anomalies.max(), normal.max() + scale_factor * width, atol=0.3 * width)
+                np.testing.assert_allclose(anomalies.min(), normal.min() - scale_factor * width, atol=0.3 * width)
+
     def test_physionet2012(self):
         preprocess_physionet2012(subset="set-a", rate=0.1)
 
